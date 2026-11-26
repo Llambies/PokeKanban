@@ -49,6 +49,33 @@ describe('normalizeData', () => {
     expect(normalizeData(null).boardOrder).toEqual([]);
     expect(normalizeData('x').boardOrder).toEqual([]);
   });
+
+  it('normalizes listsLocked and custom field editable defaults', () => {
+    const fixed = normalizeData({
+      boardOrder: ['b1', 'b2'],
+      boards: {
+        b1: {
+          id: 'b1',
+          title: 'Uno',
+          listIds: [],
+          labels: [],
+          fields: [
+            { id: 'f1', name: 'Sel', type: 'select', options: [] },
+            { id: 'f2', name: 'Fijo', type: 'select', options: [], editable: false },
+            { id: 'f3', name: 'Txt', type: 'text', editable: true },
+          ],
+        },
+        b2: { id: 'b2', title: 'Dos', listsLocked: true, listIds: [], labels: [] },
+      },
+      lists: {},
+      cards: {},
+    });
+    expect(fixed.boards.b1.listsLocked).toBe(false);
+    expect(fixed.boards.b2.listsLocked).toBe(true);
+    expect(fixed.boards.b1.fields[0].editable).toBe(true);
+    expect(fixed.boards.b1.fields[1].editable).toBe(false);
+    expect('editable' in fixed.boards.b1.fields[2]).toBe(false);
+  });
 });
 
 describe('Trello import', () => {

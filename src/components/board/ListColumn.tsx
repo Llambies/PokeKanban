@@ -15,9 +15,10 @@ import { CardComposer, TemplatePicker } from './CardComposer';
 interface ListColumnProps {
   listId: string;
   index: number;
+  locked?: boolean;
 }
 
-export const ListColumn = memo(function ListColumn({ listId, index }: ListColumnProps) {
+export const ListColumn = memo(function ListColumn({ listId, index, locked }: ListColumnProps) {
   const list = useList(listId);
   const visible = useVisibleCardIds(list);
   const composerOpen = useUI((s) => s.composerListId === listId);
@@ -41,12 +42,12 @@ export const ListColumn = memo(function ListColumn({ listId, index }: ListColumn
   };
 
   return (
-    <Draggable draggableId={listId} index={index} isDragDisabled={editingTitle}>
+    <Draggable draggableId={listId} index={index} isDragDisabled={editingTitle || !!locked}>
       {(provided, snapshot) => (
         <div ref={provided.innerRef} {...provided.draggableProps} className="list-wrapper" data-list-id={listId}>
           {list.collapsed ? (
             <section
-              className={`list list--collapsed ${snapshot.isDragging ? 'is-dragging' : ''} ${overWip ? 'is-over-wip' : ''}`}
+              className={`list list--collapsed ${snapshot.isDragging ? 'is-dragging' : ''} ${overWip ? 'is-over-wip' : ''} ${locked ? 'list--locked' : ''}`}
               style={headerStyle}
               {...provided.dragHandleProps}
               onClick={() => updateList(listId, { collapsed: false })}
@@ -65,6 +66,7 @@ export const ListColumn = memo(function ListColumn({ listId, index }: ListColumn
                 overWip ? 'is-over-wip' : '',
                 color && list.colorMode === 'full' ? 'list--tinted' : '',
                 color ? 'has-color' : '',
+                locked ? 'list--locked' : '',
               ].join(' ')}
               style={listStyle}
               onContextMenu={onMenu}

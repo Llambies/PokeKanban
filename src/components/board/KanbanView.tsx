@@ -160,7 +160,7 @@ export function KanbanView({ boardId }: { boardId: string }) {
     const { source, destination, draggableId, type } = result;
     if (!destination) return;
     if (type === 'LIST') {
-      if (source.index !== destination.index) moveList(boardId, source.index, destination.index);
+      if (!board.listsLocked && source.index !== destination.index) moveList(boardId, source.index, destination.index);
       return;
     }
     const data = getData();
@@ -187,14 +187,14 @@ export function KanbanView({ boardId }: { boardId: string }) {
         onDragEnd={onDragEnd}
         dragHandleUsageInstructions={DRAG_HANDLE_INSTRUCTIONS}
       >
-        <Droppable droppableId={`board-${boardId}`} direction="horizontal" type="LIST">
+        <Droppable droppableId={`board-${boardId}`} direction="horizontal" type="LIST" isDropDisabled={board.listsLocked}>
           {(provided) => (
             <div ref={provided.innerRef} {...provided.droppableProps} className="board-lists">
               {board.listIds.map((listId, i) => (
-                <ListColumn key={listId} listId={listId} index={i} />
+                <ListColumn key={listId} listId={listId} index={i} locked={board.listsLocked} />
               ))}
               {provided.placeholder}
-              <AddListComposer boardId={boardId} />
+              {!board.listsLocked && <AddListComposer boardId={boardId} />}
             </div>
           )}
         </Droppable>

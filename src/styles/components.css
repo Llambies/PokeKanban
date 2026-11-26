@@ -340,6 +340,19 @@
   background: var(--hover-strong);
 }
 
+.menu-list__item.is-on {
+  background: var(--primary-subtle);
+  color: var(--primary);
+}
+
+.menu-list__label {
+  flex: 1;
+}
+
+.menu-list__check {
+  flex: none;
+}
+
 .menu-list__item.is-danger {
   color: var(--danger);
 }
@@ -673,12 +686,17 @@
 
 /* ------------------------------------------------------------ side panel */
 
-.side-panel {
+.side-panel-backdrop {
   position: fixed;
+  inset: 0;
+  z-index: 700;
+}
+
+.side-panel {
+  position: absolute;
   top: var(--topbar-h);
   right: 0;
   bottom: 0;
-  z-index: 700;
   display: flex;
   flex-direction: column;
   width: min(360px, 100vw);
@@ -920,6 +938,10 @@
   height: 22px;
   border: none;
   border-radius: 4px;
+}
+
+.field-option__swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3.5px var(--focus);
 }
 
 .field-option__swatch--none {

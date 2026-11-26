@@ -1,8 +1,8 @@
 import {
   Archive, ArrowDownToLine, ArrowRightLeft, ArrowUpToLine, CalendarDays, CalendarPlus, CheckCheck, ChevronsDownUp,
   ChevronsUpDown, Clock, Columns3, Copy, CornerDownRight, Download, Filter, Flag, FolderInput, Gauge, IndentDecrease,
-  IndentIncrease, Kanban, LayoutTemplate, Link, ListPlus, ListTree, PaintBucket, PanelTop, Pencil, Plus, SeparatorHorizontal,
-  SlidersHorizontal, SortAsc, SquareArrowOutUpRight, Star, StarOff, Table2, Tag, Tags, Trash2, Undo2, ArrowUp, ArrowDown, CalendarX, Image,
+  IndentIncrease, Kanban, LayoutTemplate, Link, ListPlus, ListTree, Lock, PaintBucket, PanelTop, Pencil, Plus, SeparatorHorizontal,
+  SlidersHorizontal, SortAsc, SquareArrowOutUpRight, Star, StarOff, Table2, Tag, Tags, Trash2, Undo2, Unlock, ArrowUp, ArrowDown, CalendarX, Image,
 } from 'lucide-react';
 import type { Card, Priority } from '../../types';
 import * as S from '../../store/store';
@@ -193,18 +193,39 @@ function fieldsSubmenu(card: Card): MenuItem[] {
       items.push({
         label: field.name,
         hint: formatFieldValue(field, value) ?? undefined,
-        submenu: () => [
-          ...field.options.map(
-            (o): MenuItem => ({
-              label: o.name,
-              icon: <ColorDot color={o.color} />,
-              checked: getData().cards[card.id]?.fields[field.id] === o.id,
-              onSelect: () => S.setCardField(card.id, field.id, o.id),
-            }),
-          ),
-          SEP,
-          { label: 'Sin valor', onSelect: () => S.setCardField(card.id, field.id, null) },
-        ],
+        submenu: () => {
+          const fresh = getData().boards[card.boardId]?.fields.find((f) => f.id === field.id) ?? field;
+          return [
+            ...fresh.options.map(
+              (o): MenuItem => ({
+                label: o.name,
+                icon: <ColorDot color={o.color} />,
+                checked: getData().cards[card.id]?.fields[fresh.id] === o.id,
+                onSelect: () => S.setCardField(card.id, fresh.id, o.id),
+              }),
+            ),
+            ...(fresh.editable !== false
+              ? [
+                  ...(fresh.options.length > 0 ? [SEP] : []),
+                  {
+                    label: 'Nueva opción…',
+                    icon: <Plus size={ICON} />,
+                    onSelect: async () => {
+                      const name = await promptDialog({
+                        title: `Nueva opción (${fresh.name})`,
+                        label: 'Nombre',
+                        value: '',
+                        confirmText: 'Añadir',
+                      });
+                      if (name?.trim()) S.addFieldOption(card.boardId, fresh.id, name, undefined, card.id);
+                    },
+                  },
+                ]
+              : []),
+            SEP,
+            { label: 'Sin valor', onSelect: () => S.setCardField(card.id, fresh.id, null) },
+          ];
+        },
       });
     } else {
       items.push({
@@ -379,8 +400,9 @@ export function listMenu(listId: string): MenuItem[] {
   const data = getData();
   const list = data.lists[listId];
   if (!list) return [];
+  const locked = !!data.boards[list.boardId]?.listsLocked;
   const others = listsOfBoard(list.boardId).filter((l) => l.id !== listId);
-  const otherBoards = data.boardOrder.filter((id) => id !== list.boardId);
+  const otherBoards = data.boardOrder.filter((id) => id !== list.boardId && !data.boards[id]?.listsLocked);
   return [
     {
       label: 'Añadir tarjeta',
@@ -482,11 +504,11 @@ export function listMenu(listId: string): MenuItem[] {
         }
       },
     },
-    { label: 'Copiar lista', icon: <Copy size={ICON} />, onSelect: () => S.copyList(listId) },
+    { label: 'Copiar lista', icon: <Copy size={ICON} />, disabled: locked, onSelect: () => S.copyList(listId) },
     {
       label: 'Mover lista a otro tablero',
       icon: <FolderInput size={ICON} />,
-      disabled: otherBoards.length === 0,
+      disabled: locked || otherBoards.length === 0,
       submenu: () =>
         otherBoards.map(
           (bid): MenuItem => ({
@@ -502,6 +524,7 @@ export function listMenu(listId: string): MenuItem[] {
     {
       label: 'Archivar lista',
       icon: <Archive size={ICON} />,
+      disabled: locked,
       onSelect: () => {
         S.archiveList(listId);
         undoToast('Lista archivada');
@@ -511,6 +534,7 @@ export function listMenu(listId: string): MenuItem[] {
       label: 'Eliminar lista…',
       icon: <Trash2 size={ICON} />,
       danger: true,
+      disabled: locked,
       onSelect: async () => {
         const ok = await confirmDialog({
           title: '¿Eliminar lista?',
@@ -552,7 +576,7 @@ export function boardCanvasMenu(boardId: string): MenuItem[] {
   const lists = listsOfBoard(boardId);
   const anyExpanded = lists.some((l) => !l.collapsed);
   return [
-    { label: 'Añadir lista', icon: <ListPlus size={ICON} />, onSelect: () => addListPrompt(boardId) },
+    { label: 'Añadir lista', icon: <ListPlus size={ICON} />, disabled: board.listsLocked, onSelect: () => addListPrompt(boardId) },
     { label: 'Fondo del tablero', icon: <PaintBucket size={ICON} />, hint: getBoardBackground(board.background).name, submenu: () => backgroundSubmenu(boardId) },
     { label: 'Etiquetas…', icon: <Tag size={ICON} />, onSelect: () => openPanel('labels') },
     { label: 'Campos personalizados…', icon: <SlidersHorizontal size={ICON} />, onSelect: () => openPanel('fields') },
@@ -580,6 +604,13 @@ export function boardCanvasMenu(boardId: string): MenuItem[] {
       checked: usePrefs.getState().compactLabels,
       keepOpen: true,
       onSelect: () => setPrefs({ compactLabels: !usePrefs.getState().compactLabels }),
+    },
+    {
+      label: 'Bloquear columnas',
+      icon: board.listsLocked ? <Lock size={ICON} /> : <Unlock size={ICON} />,
+      checked: board.listsLocked,
+      keepOpen: true,
+      onSelect: () => S.updateBoard(boardId, { listsLocked: !getData().boards[boardId]?.listsLocked }),
     },
     {
       label: board.starred ? 'Quitar de favoritos' : 'Marcar como favorito',

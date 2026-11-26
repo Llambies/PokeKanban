@@ -1,5 +1,11 @@
-import type { CustomField, CustomFieldType, CustomFieldValue } from '../types';
+import type { ColorKey, CustomField, CustomFieldType, CustomFieldValue } from '../types';
 import { formatDate } from './dates';
+
+const OPTION_COLORS: ColorKey[] = ['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink'];
+
+export function nextOptionColor(index: number): ColorKey {
+  return OPTION_COLORS[index % OPTION_COLORS.length];
+}
 
 export const FIELD_TYPES: { type: CustomFieldType; name: string }[] = [
   { type: 'text', name: 'Texto' },

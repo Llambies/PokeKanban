@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CalendarDays, Filter, Kanban, MoreHorizontal, Star, Table2, X } from 'lucide-react';
+import { CalendarDays, Filter, Kanban, Lock, MoreHorizontal, Star, Table2, X } from 'lucide-react';
 import type { BoardView } from '../../types';
 import { updateBoard } from '../../store/store';
 import { useBoard } from '../../store/hooks';
@@ -93,6 +93,17 @@ function BoardHeader({ boardId, view }: { boardId: string; view: BoardView }) {
       {filterCount > 0 && (
         <button type="button" className="board-header__btn" onClick={clearFilter} title="Quitar filtros (X)" aria-label="Quitar filtros">
           <X size={16} />
+        </button>
+      )}
+      {board.listsLocked && (
+        <button
+          type="button"
+          className="board-header__btn is-active"
+          onClick={() => updateBoard(boardId, { listsLocked: false })}
+          title="Columnas bloqueadas (clic para desbloquear)"
+          aria-label="Columnas bloqueadas. Clic para desbloquear"
+        >
+          <Lock size={15} />
         </button>
       )}
       <button type="button" className="board-header__btn" onClick={() => openPanel('menu')} title="Menú del tablero" aria-label="Menú del tablero">

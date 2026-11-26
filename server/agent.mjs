@@ -426,9 +426,15 @@ tool('get_overview', 'Resumen para orientarse: fecha de hoy, zona horaria, table
       id,
       title: board.title,
       starred: !!board.starred,
+      listsLocked: !!board.listsLocked,
       lists: board.listIds.filter((l) => data.lists[l]).map((l) => ({ id: l, title: data.lists[l].title, cards: data.lists[l].cardIds.length })),
       labels: board.labels.map((l) => ({ id: l.id, name: l.name, color: l.color })),
-      fields: (board.fields ?? []).map((f) => ({ id: f.id, name: f.name, type: f.type, ...(f.type === 'select' ? { options: f.options.map((o) => o.name) } : {}) })),
+      fields: (board.fields ?? []).map((f) => ({
+        id: f.id,
+        name: f.name,
+        type: f.type,
+        ...(f.type === 'select' ? { editable: f.editable !== false, options: f.options.map((o) => o.name) } : {}),
+      })),
     };
   }),
   eventLabels: data.eventLabels.map((l) => ({ id: l.id, name: l.name, color: l.color })),
@@ -438,25 +444,26 @@ tool('get_overview', 'Resumen para orientarse: fecha de hoy, zona horaria, table
 /* --- tableros */
 
 tool('create_board', 'Crea un tablero (con las etiquetas por defecto y sin listas).', {
-  title: S('Título'), background: S('Fondo: clave (p. ej. "ocean", "nebula", "mountains", "type-fire", "sky-time"), "pattern:<dots|grid|stripes|blueprint|waves|crosses>:#rrggbb" o "custom:#rrggbb"'), starred: { type: 'boolean' },
+  title: S('Título'), background: S('Fondo: clave (p. ej. "ocean", "nebula", "mountains", "type-fire", "sky-time"), "pattern:<dots|grid|stripes|blueprint|waves|crosses>:#rrggbb" o "custom:#rrggbb"'), starred: { type: 'boolean' }, listsLocked: { type: 'boolean', description: 'Impide añadir, mover, copiar, archivar o eliminar columnas' },
 }, ['title'], true, ({ data }, a) => {
   const now = Date.now();
   const board = {
     id: uid(), title: text(a.title, 'title', { max: 300, required: true }), background: a.background ? text(a.background, 'background', { max: 120 }) : 'ocean',
-    starred: a.starred === undefined ? false : bool(a.starred, 'starred'), listIds: [], labels: defaultLabels(), fields: [], createdAt: now, updatedAt: now,
+    starred: a.starred === undefined ? false : bool(a.starred, 'starred'), listsLocked: a.listsLocked === undefined ? false : bool(a.listsLocked, 'listsLocked'), listIds: [], labels: defaultLabels(), fields: [], createdAt: now, updatedAt: now,
   };
   data.boards[board.id] = board;
   data.boardOrder.push(board.id);
   return board;
 });
 
-tool('update_board', 'Cambia el título, el fondo o el favorito de un tablero.', {
-  boardId: S('Id del tablero'), title: S('Título'), background: S('Fondo'), starred: { type: 'boolean' },
+tool('update_board', 'Cambia el título, el fondo, el favorito o el bloqueo de columnas de un tablero.', {
+  boardId: S('Id del tablero'), title: S('Título'), background: S('Fondo'), starred: { type: 'boolean' }, listsLocked: { type: 'boolean', description: 'Impide añadir, mover, copiar, archivar o eliminar columnas' },
 }, ['boardId'], true, ({ data }, a) => {
   const board = boardOf(data, a.boardId);
   if (has(a, 'title')) board.title = text(a.title, 'title', { max: 300, required: true });
   if (has(a, 'background')) board.background = text(a.background, 'background', { max: 120, required: true });
   if (has(a, 'starred')) board.starred = bool(a.starred, 'starred');
+  if (has(a, 'listsLocked')) board.listsLocked = bool(a.listsLocked, 'listsLocked');
   board.updatedAt = Date.now();
   return board;
 });
@@ -482,6 +489,7 @@ tool('create_list', 'Crea una lista (columna) en un tablero.', {
   boardId: S('Id del tablero'), title: S('Título'), position: POSITION, color: S('Color de la cabecera, p. ej. "blue"'), wipLimit: { type: ['integer', 'null'], description: 'Límite de tarjetas en curso' },
 }, ['boardId', 'title'], true, ({ data }, a) => {
   const board = boardOf(data, a.boardId);
+  if (board.listsLocked) fail('Las columnas de este tablero están bloqueadas');
   const list = {
     id: uid(), boardId: board.id, title: text(a.title, 'title', { max: 300, required: true }), cardIds: [], color: has(a, 'color') ? color(a.color, 'color') : null,
     colorMode: 'header', collapsed: false, wipLimit: has(a, 'wipLimit') && a.wipLimit !== null ? int(a.wipLimit, 'wipLimit', 1, 1000) : null, archived: false, createdAt: Date.now(),
@@ -496,6 +504,7 @@ tool('update_list', 'Cambia el título, color, límite WIP o posición de una li
   listId: S('Id de la lista'), title: S('Título'), color: S('Color de la cabecera o null'), wipLimit: { type: ['integer', 'null'] }, position: POSITION,
 }, ['listId'], true, ({ data }, a) => {
   const list = listOf(data, a.listId);
+  if (has(a, 'position') && data.boards[list.boardId]?.listsLocked) fail('Las columnas de este tablero están bloqueadas');
   if (has(a, 'title')) list.title = text(a.title, 'title', { max: 300, required: true });
   if (has(a, 'color')) list.color = color(a.color, 'color');
   if (has(a, 'wipLimit')) list.wipLimit = a.wipLimit === null ? null : int(a.wipLimit, 'wipLimit', 1, 1000);
@@ -505,6 +514,8 @@ tool('update_list', 'Cambia el título, color, límite WIP o posición de una li
 
 tool('delete_list', 'Elimina una lista y todas sus tarjetas.', { listId: S('Id de la lista') }, ['listId'], true, ({ data }, a) => {
   const list = listOf(data, a.listId);
+  const board = data.boards[list.boardId];
+  if (!list.archived && board?.listsLocked) fail('Las columnas de este tablero están bloqueadas');
   let cards = 0;
   for (const card of Object.values(data.cards)) {
     if (card.listId === list.id) {
@@ -512,7 +523,6 @@ tool('delete_list', 'Elimina una lista y todas sus tarjetas.', { listId: S('Id d
       cards++;
     }
   }
-  const board = data.boards[list.boardId];
   if (board) board.listIds = board.listIds.filter((id) => id !== list.id);
   delete data.lists[list.id];
   return { deleted: list.id, cards };

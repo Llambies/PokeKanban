@@ -195,6 +195,34 @@ describe('agent tools', () => {
     expect((await tool('get_overview')).body.boards).toHaveLength(1);
   });
 
+  it('enforces listsLocked on list creation, reordering and deletion', async () => {
+    const { tool } = await setup();
+    const board = (await tool('get_overview')).body.boards[0];
+    expect(board.listsLocked).toBe(false);
+
+    const locked = await tool('update_board', { boardId: board.id, listsLocked: true });
+    expect(locked.status).toBe(200);
+    expect(locked.body.listsLocked).toBe(true);
+    expect((await tool('get_overview')).body.boards[0].listsLocked).toBe(true);
+
+    const createBlocked = await tool('create_list', { boardId: board.id, title: 'Nueva' });
+    expect(createBlocked.status).toBe(400);
+    expect(createBlocked.body.error).toContain('bloqueadas');
+
+    const moveBlocked = await tool('update_list', { listId: board.lists[0].id, position: 1 });
+    expect(moveBlocked.status).toBe(400);
+
+    // Renaming or changing color/WIP is still allowed when columns are locked.
+    const renameOk = await tool('update_list', { listId: board.lists[0].id, title: 'Pendiente!' });
+    expect(renameOk.status).toBe(200);
+
+    const deleteBlocked = await tool('delete_list', { listId: board.lists[0].id });
+    expect(deleteBlocked.status).toBe(400);
+
+    await tool('update_board', { boardId: board.id, listsLocked: false });
+    expect((await tool('create_list', { boardId: board.id, title: 'Desbloqueada' })).status).toBe(200);
+  });
+
   it('manages events, recurrences and completions', async () => {
     const { tool } = await setup();
     const ev = (await tool('create_event', {

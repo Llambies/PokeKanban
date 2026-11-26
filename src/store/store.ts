@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import { current, original, produce, type Draft } from 'immer';
 import type {
-  AppData, Attachment, Board, Card, CardCover, Checklist, ChecklistItem, CustomField, CustomFieldValue, Label, List, Priority,
+  AppData, Attachment, Board, Card, CardCover, Checklist, ChecklistItem, ColorKey, CustomField, CustomFieldValue, Label, List, Priority,
 } from '../types';
 import { uid } from '../lib/id';
+import { nextOptionColor } from '../lib/fields';
 import { moveInArray } from '../lib/order';
 import { parseLocal } from '../lib/dates';
 import * as tree from '../lib/checklist';
@@ -215,7 +216,7 @@ export function createBoard(title: string, background = 'ocean', withLists = tru
   return board.id;
 }
 
-export function updateBoard(boardId: string, patch: Partial<Pick<Board, 'title' | 'background' | 'starred'>>): void {
+export function updateBoard(boardId: string, patch: Partial<Pick<Board, 'title' | 'background' | 'starred' | 'listsLocked'>>): void {
   mutate((d) => {
     const board = d.boards[boardId];
     if (!board) return;
@@ -382,12 +383,51 @@ export function updateField(boardId: string, fieldId: string, patch: Partial<Omi
     const field = d.boards[boardId]?.fields.find((f) => f.id === fieldId);
     if (!field) return;
     Object.assign(field, patch);
+    if (field.type !== 'select') delete field.editable;
     // Drop values that no longer fit (type changed, option removed…).
     for (const card of Object.values(d.cards)) {
       if (card.boardId !== boardId || !(fieldId in card.fields)) continue;
       if (validFieldValue(field, card.fields[fieldId]) === undefined) delete card.fields[fieldId];
     }
   });
+}
+
+/**
+ * Adds an option to an editable 'select' field (or reuses an existing option with the
+ * same name), optionally assigning it to `assignToCardId` in the same undo step.
+ */
+export function addFieldOption(
+  boardId: string,
+  fieldId: string,
+  name: string,
+  color?: ColorKey | null,
+  assignToCardId?: string,
+): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  let resultId: string | null = null;
+  mutate((d) => {
+    const field = d.boards[boardId]?.fields.find((f) => f.id === fieldId);
+    if (!field || field.type !== 'select' || field.editable === false) return;
+    const existing = field.options.find((o) => o.name.trim().toLocaleLowerCase('es') === trimmed.toLocaleLowerCase('es'));
+    if (existing) {
+      resultId = existing.id;
+    } else {
+      const id = uid();
+      field.options.push({
+        id,
+        name: trimmed,
+        color: color === undefined ? nextOptionColor(field.options.length) : color,
+      });
+      resultId = id;
+    }
+    if (assignToCardId && resultId) {
+      withCard(d, assignToCardId, (card) => {
+        if (card.boardId === boardId && resultId) card.fields[fieldId] = resultId;
+      });
+    }
+  });
+  return resultId;
 }
 
 export function deleteField(boardId: string, fieldId: string): void {
@@ -423,10 +463,11 @@ export function setCardField(cardId: string, fieldId: string, value: CustomField
 /* -------------------------------------------------------------------- lists */
 
 export function createList(boardId: string, title: string, index?: number): string {
+  if (getData().boards[boardId]?.listsLocked) return '';
   const list = makeList(boardId, title.trim() || 'Nueva lista');
   mutate((d) => {
     const board = d.boards[boardId];
-    if (!board) return;
+    if (!board || board.listsLocked) return;
     d.lists[list.id] = list;
     board.listIds.splice(index ?? board.listIds.length, 0, list.id);
   });
@@ -446,7 +487,7 @@ export function updateList(
 export function moveList(boardId: string, from: number, to: number): void {
   mutate((d) => {
     const board = d.boards[boardId];
-    if (board) moveInArray(board.listIds, from, to);
+    if (board && !board.listsLocked) moveInArray(board.listIds, from, to);
   });
 }
 
@@ -454,8 +495,9 @@ export function archiveList(listId: string): void {
   mutate((d) => {
     const list = d.lists[listId];
     if (!list) return;
-    list.archived = true;
     const board = d.boards[list.boardId];
+    if (board?.listsLocked) return;
+    list.archived = true;
     board.listIds = board.listIds.filter((id) => id !== listId);
   });
 }
@@ -464,8 +506,10 @@ export function restoreList(listId: string): void {
   mutate((d) => {
     const list = d.lists[listId];
     if (!list || !list.archived) return;
+    const board = d.boards[list.boardId];
+    if (board?.listsLocked) return;
     list.archived = false;
-    d.boards[list.boardId].listIds.push(listId);
+    board.listIds.push(listId);
   });
 }
 
@@ -473,8 +517,9 @@ export function deleteList(listId: string): void {
   mutate((d) => {
     const list = d.lists[listId];
     if (!list) return;
-    for (const card of Object.values(d.cards)) if (card.listId === listId) delete d.cards[card.id];
     const board = d.boards[list.boardId];
+    if (!list.archived && board?.listsLocked) return;
+    for (const card of Object.values(d.cards)) if (card.listId === listId) delete d.cards[card.id];
     board.listIds = board.listIds.filter((id) => id !== listId);
     delete d.lists[listId];
   });
@@ -482,10 +527,11 @@ export function deleteList(listId: string): void {
 
 export function copyList(listId: string, title?: string): string | null {
   const src = getData().lists[listId];
-  if (!src) return null;
+  if (!src || getData().boards[src.boardId]?.listsLocked) return null;
   const newId = uid();
   mutate((d) => {
     const board = d.boards[src.boardId];
+    if (!board || board.listsLocked) return;
     const list: List = { ...src, id: newId, title: title ?? `${src.title} (copia)`, cardIds: [], collapsed: false };
     for (const cardId of src.cardIds) {
       const card = d.cards[cardId];
@@ -554,6 +600,7 @@ export function moveListToBoard(listId: string, boardId: string): void {
     const target = d.boards[boardId];
     if (!list || !target || list.boardId === boardId) return;
     const source = d.boards[list.boardId];
+    if (!list.archived && (source.listsLocked || target.listsLocked)) return;
     source.listIds = source.listIds.filter((id) => id !== listId);
     for (const card of Object.values(d.cards)) {
       if (card.listId !== listId) continue;

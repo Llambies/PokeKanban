@@ -45,12 +45,14 @@ function normLabel(raw: Raw): Label {
 const FIELD_TYPES: CustomFieldType[] = ['text', 'number', 'checkbox', 'date', 'select'];
 
 function normField(raw: Raw): CustomField {
+  const type = FIELD_TYPES.includes(raw?.type) ? raw.type : 'text';
   return {
     id: idOf(raw?.id) || uid(),
     name: str(raw?.name, 'Campo'),
-    type: FIELD_TYPES.includes(raw?.type) ? raw.type : 'text',
+    type,
     options: arr(raw?.options).map((o) => ({ id: idOf(o?.id) || uid(), name: str(o?.name), color: strOrNull(o?.color) })),
     showOnCard: raw?.showOnCard !== false,
+    ...(type === 'select' ? { editable: raw?.editable !== false } : {}),
   };
 }
 
@@ -141,6 +143,7 @@ function normBoard(raw: Raw, now: number): Board {
     title: str(raw.title, 'Tablero'),
     background: str(raw.background, 'ocean'),
     starred: bool(raw.starred),
+    listsLocked: bool(raw.listsLocked),
     listIds: ids(raw.listIds),
     labels: arr(raw.labels).map(normLabel),
     fields: arr(raw.fields).map(normField),

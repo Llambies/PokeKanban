@@ -207,6 +207,21 @@ try {
   await page.waitForSelector('.card-modal', { state: 'detached' });
   check((await page.locator('.card-tile', { hasText: 'Otro padre' }).count()) === 1, 'elemento de checklist → tarjeta');
 
+  console.log('Menú del tablero y bloqueo de columnas');
+  await page.click('button[aria-label="Menú del tablero"]');
+  await page.waitForSelector('.side-panel');
+  await page.mouse.click(200, 300);
+  await page.waitForSelector('.side-panel', { state: 'detached' });
+  check((await page.locator('.side-panel').count()) === 0, 'clic fuera cierra el menú del tablero');
+
+  await page.click('button[aria-label="Menú del tablero"]');
+  await page.locator('.menu-list__item', { hasText: 'Bloquear columnas' }).click();
+  check((await page.locator('.add-list').count()) === 0, 'bloquear columnas oculta «Añadir otra lista»');
+  await page.mouse.click(200, 300);
+  await page.waitForSelector('.side-panel', { state: 'detached' });
+  await page.click('button[aria-label="Columnas bloqueadas. Clic para desbloquear"]');
+  check((await page.locator('.add-list').count()) === 1, 'desbloquear columnas restaura «Añadir otra lista»');
+
   console.log('Campos personalizados');
   check((await page.locator('.card-tile', { hasText: 'Planificar vacaciones' }).locator('.badge--option', { hasText: 'Grande' }).count()) === 1, 'el ejemplo muestra un campo desplegable');
   await page.click('button[aria-label="Menú del tablero"]');
@@ -215,14 +230,31 @@ try {
   await page.locator('#field-name').fill('Cliente');
   await page.locator('.field-editor button[type=submit]').click();
   check((await page.locator('.fields-manager__name', { hasText: 'Cliente' }).count()) === 1, 'crea un campo de texto');
+  await page.locator('.side-panel .btn', { hasText: 'Nuevo campo' }).click();
+  await page.locator('#field-name').fill('Proyecto');
+  await page.locator('#field-type').selectOption('select');
+  await page.locator('.field-editor button[type=submit]').click();
+  await page.locator('.side-panel .btn', { hasText: 'Nuevo campo' }).click();
+  await page.locator('#field-name').fill('Fase');
+  await page.locator('#field-type').selectOption('select');
+  await page.locator('.field-editor label', { hasText: 'Editable' }).locator('input').uncheck();
+  await page.locator('.field-editor button[type=submit]').click();
   await page.keyboard.press('Escape');
   await page.locator('.card-tile', { hasText: 'Tarjeta de prueba' }).click();
   await page.waitForSelector('.card-modal');
   await page.locator('.custom-field', { hasText: 'Cliente' }).locator('input').fill('ACME');
   await page.keyboard.press('Enter');
+  await page.locator('.custom-field', { hasText: 'Proyecto' }).locator('.custom-field__select-btn').click();
+  await page.locator('.select-popover__add input').fill('MCodex');
+  await page.locator('.select-popover__add-btn').click();
+  check((await page.locator('.custom-field', { hasText: 'Proyecto' }).locator('.custom-field__select-btn').textContent())?.includes('MCodex'), 'añade una opción desde el desplegable de la tarjeta');
+  await page.locator('.custom-field', { hasText: 'Fase' }).locator('.custom-field__select-btn').click();
+  check((await page.locator('.select-popover__add').count()) === 0, 'si Editable está desmarcado no muestra el formulario de añadir opción');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.card-modal', { state: 'detached' });
   check((await page.locator('.card-tile', { hasText: 'Tarjeta de prueba' }).locator('.badge--field', { hasText: 'ACME' }).count()) === 1, 'el valor del campo aparece en la tarjeta');
+  check((await page.locator('.card-tile', { hasText: 'Tarjeta de prueba' }).locator('.badge--option', { hasText: 'MCodex' }).count()) === 1, 'la opción añadida aparece en la tarjeta');
 
   console.log('Regresiones de la revisión');
   await page.locator('.card-tile', { hasText: 'Tarjeta de prueba' }).click();

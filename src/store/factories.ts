@@ -74,6 +74,7 @@ export function makeBoard(title: string, background = 'ocean'): Board {
     title,
     background,
     starred: false,
+    listsLocked: false,
     listIds: [],
     labels: defaultLabels(),
     fields: [],
@@ -146,7 +147,7 @@ export function sampleData(): AppData {
   board.starred = true;
   const [urgent, important, idea, improvement, personal] = board.labels;
   const [small, medium, large] = [uid(), uid(), uid()];
-  const effort = { id: uid(), name: 'Esfuerzo', type: 'select' as const, showOnCard: true, options: [
+  const effort = { id: uid(), name: 'Esfuerzo', type: 'select' as const, showOnCard: true, editable: true, options: [
     { id: small, name: 'Pequeño', color: 'green_subtle' },
     { id: medium, name: 'Medio', color: 'yellow_subtle' },
     { id: large, name: 'Grande', color: 'red_subtle' },

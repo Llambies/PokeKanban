@@ -72,6 +72,8 @@ export interface CustomField {
   options: CustomFieldOption[];
   /** Show the value as a badge on the card tile. */
   showOnCard: boolean;
+  /** Only for 'select': allow adding options right from a card's dropdown. */
+  editable?: boolean;
 }
 
 /** text -> string, number -> number, checkbox -> true, date -> "YYYY-MM-DD", select -> option id. */
@@ -124,6 +126,8 @@ export interface Board {
   /** Key into BOARD_BACKGROUNDS, "pattern:<pattern>:#rrggbb", "custom:#rrggbb" or "image:<url>". */
   background: string;
   starred: boolean;
+  /** Prevent moving, adding, copying, archiving or deleting columns on the board. */
+  listsLocked: boolean;
   /** Order of the (non archived) lists in this board. */
   listIds: ID[];
   labels: Label[];

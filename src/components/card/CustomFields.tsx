@@ -1,12 +1,204 @@
-import { SlidersHorizontal } from 'lucide-react';
-import type { Card, CustomField, CustomFieldValue } from '../../types';
+import { useRef, useState } from 'react';
+import { Check, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react';
+import type { Card, ColorKey, CustomField, CustomFieldValue } from '../../types';
 import * as S from '../../store/store';
-import { getColor } from '../../lib/colors';
+import { PALETTE_ROWS, getColor } from '../../lib/colors';
+import { nextOptionColor } from '../../lib/fields';
+import { Popover } from '../common/Popover';
 import { FieldTypeIcon } from '../board/FieldsManager';
 
 const NO_FIELDS: CustomField[] = [];
 
-function FieldInput({ field, value, onChange }: { field: CustomField; value: CustomFieldValue | undefined; onChange: (v: CustomFieldValue | null) => void }) {
+function SelectFieldInput({
+  id,
+  boardId,
+  cardId,
+  field,
+  value,
+  onChange,
+}: {
+  id: string;
+  boardId: string;
+  cardId: string;
+  field: CustomField;
+  value: CustomFieldValue | undefined;
+  onChange: (v: CustomFieldValue | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState<ColorKey | null>(() => nextOptionColor(field.options.length));
+  const [pickingColor, setPickingColor] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const option = field.options.find((o) => o.id === value);
+  const color = getColor(option?.color);
+  const pickedColor = getColor(newColor);
+
+  const toggleOpen = () => {
+    if (!open) {
+      setNewName('');
+      setNewColor(nextOptionColor(field.options.length));
+      setPickingColor(false);
+    }
+    setOpen((v) => !v);
+  };
+
+  const onListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
+    if (items.length === 0) return;
+    e.preventDefault();
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      e.key === 'ArrowDown'
+        ? (idx + 1) % items.length
+        : idx <= 0
+          ? items.length - 1
+          : idx - 1;
+    items[next]?.focus();
+  };
+
+  const submitNewOption = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    S.addFieldOption(boardId, field.id, newName, newColor, cardId);
+    setNewName('');
+    setPickingColor(false);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        id={id}
+        type="button"
+        className="select select--sm custom-field__select custom-field__select-btn"
+        style={color ? { background: color.bg, color: color.fg, borderColor: color.bg } : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={toggleOpen}
+      >
+        <span className="custom-field__select-text">{option?.name ?? '—'}</span>
+        <ChevronDown size={14} className="custom-field__select-caret" />
+      </button>
+      {open && btnRef.current && (
+        <Popover anchor={btnRef.current} onClose={() => setOpen(false)} width={260} className="select-popover">
+          <div ref={listRef} className="select-popover__list" role="listbox" aria-label={field.name} onKeyDown={onListKeyDown}>
+            <button
+              type="button"
+              role="option"
+              aria-selected={!option}
+              data-autofocus={!option && (field.options.length > 0 || field.editable === false) ? '' : undefined}
+              className={`select-popover__item ${!option ? 'is-selected' : ''}`}
+              onClick={() => {
+                onChange(null);
+                setOpen(false);
+              }}
+            >
+              <span className="select-popover__label">—</span>
+              {!option && <Check size={14} className="select-popover__check" />}
+            </button>
+            {field.options.map((o) => {
+              const c = getColor(o.color);
+              const selected = option?.id === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  data-autofocus={selected ? '' : undefined}
+                  className={`select-popover__item ${selected ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    onChange(o.id);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="color-dot" style={c ? { background: c.bg } : undefined} />
+                  <span className="select-popover__label">{o.name}</span>
+                  {selected && <Check size={14} className="select-popover__check" />}
+                </button>
+              );
+            })}
+          </div>
+          {field.editable !== false && (
+            <form className="select-popover__add" onSubmit={submitNewOption}>
+              <div className="select-popover__add-row">
+                <button
+                  type="button"
+                  className="field-option__color"
+                  style={pickedColor ? { background: pickedColor.bg } : undefined}
+                  onClick={() => setPickingColor((p) => !p)}
+                  aria-label="Color de la opción"
+                  title="Color"
+                />
+                <input
+                  className="input input--sm"
+                  placeholder="Nueva opción…"
+                  aria-label={`Nueva opción para ${field.name}`}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="btn btn--sm btn--primary select-popover__add-btn"
+                  disabled={!newName.trim()}
+                  aria-label="Añadir opción"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+              {pickingColor && (
+                <div className="select-popover__palette">
+                  <button
+                    type="button"
+                    className={`field-option__swatch field-option__swatch--none ${newColor === null ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setNewColor(null);
+                      setPickingColor(false);
+                    }}
+                    aria-label="Sin color"
+                    title="Sin color"
+                  />
+                  {PALETTE_ROWS[1].concat(PALETTE_ROWS[2]).map((c) => (
+                    <button
+                      type="button"
+                      key={c.key}
+                      className={`field-option__swatch ${newColor === c.key ? 'is-selected' : ''}`}
+                      style={{ background: c.bg }}
+                      aria-label={c.name}
+                      title={c.name}
+                      onClick={() => {
+                        setNewColor(c.key);
+                        setPickingColor(false);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </form>
+          )}
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function FieldInput({
+  boardId,
+  cardId,
+  field,
+  value,
+  onChange,
+}: {
+  boardId: string;
+  cardId: string;
+  field: CustomField;
+  value: CustomFieldValue | undefined;
+  onChange: (v: CustomFieldValue | null) => void;
+}) {
   const id = `cf-${field.id}`;
   const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') e.currentTarget.blur();
@@ -42,27 +234,9 @@ function FieldInput({ field, value, onChange }: { field: CustomField; value: Cus
         />
       );
       break;
-    case 'select': {
-      const option = field.options.find((o) => o.id === value);
-      const color = getColor(option?.color);
-      input = (
-        <select
-          id={id}
-          className="select select--sm custom-field__select"
-          value={option?.id ?? ''}
-          style={color ? { background: color.bg, color: color.fg, borderColor: color.bg } : undefined}
-          onChange={(e) => onChange(e.target.value || null)}
-        >
-          <option value="">—</option>
-          {field.options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-      );
+    case 'select':
+      input = <SelectFieldInput id={id} boardId={boardId} cardId={cardId} field={field} value={value} onChange={onChange} />;
       break;
-    }
     default:
       input = (
         <input
@@ -102,7 +276,7 @@ export function CustomFieldsSection({ card, onManage }: { card: Card; onManage: 
       </div>
       <div className="custom-fields">
         {fields.map((f) => (
-          <FieldInput key={f.id} field={f} value={card.fields[f.id]} onChange={(v) => S.setCardField(card.id, f.id, v)} />
+          <FieldInput key={f.id} boardId={card.boardId} cardId={card.id} field={f} value={card.fields[f.id]} onChange={(v) => S.setCardField(card.id, f.id, v)} />
         ))}
       </div>
     </section>

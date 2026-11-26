@@ -71,6 +71,7 @@ export function convertTrello(json: Raw): BoardPayload {
       name: String(f.name ?? 'Campo'),
       type,
       showOnCard: f.display?.cardFront !== false,
+      ...(type === 'select' ? { editable: true } : {}),
       options: [...(f.options ?? [])].sort(byPos).map((o: Raw) => {
         const id = uid();
         optionMap.set(o.id, id);
@@ -110,6 +111,7 @@ export function convertTrello(json: Raw): BoardPayload {
     title: String(json.name || 'Tablero de Trello'),
     background,
     starred: !!json.starred,
+    listsLocked: false,
     listIds: [],
     labels,
     fields,

@@ -5,7 +5,7 @@ import type { CustomField, CustomFieldOption, CustomFieldType } from '../../type
 import * as S from '../../store/store';
 import { useBoard } from '../../store/hooks';
 import { confirmDialog } from '../../store/ui';
-import { FIELD_TYPES, fieldTypeName } from '../../lib/fields';
+import { FIELD_TYPES, fieldTypeName, nextOptionColor } from '../../lib/fields';
 import { PALETTE_ROWS, getColor } from '../../lib/colors';
 import { uid } from '../../lib/id';
 import { DRAG_HANDLE_INSTRUCTIONS } from '../../lib/dndA11y';
@@ -75,12 +75,12 @@ function FieldEditor({ initial, onSave, onCancel, onDelete }: {
   const [type, setType] = useState<CustomFieldType>(initial?.type ?? 'text');
   const [options, setOptions] = useState<CustomFieldOption[]>(initial?.options ?? []);
   const [showOnCard, setShowOnCard] = useState(initial?.showOnCard ?? true);
+  const [editable, setEditable] = useState(initial?.editable !== false);
   const [newOption, setNewOption] = useState('');
 
   const addOption = () => {
     if (!newOption.trim()) return;
-    const palette = ['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink'];
-    setOptions([...options, { id: uid(), name: newOption.trim(), color: palette[options.length % palette.length] }]);
+    setOptions([...options, { id: uid(), name: newOption.trim(), color: nextOptionColor(options.length) }]);
     setNewOption('');
   };
 
@@ -90,7 +90,13 @@ function FieldEditor({ initial, onSave, onCancel, onDelete }: {
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
-        onSave({ name: name.trim(), type, options: type === 'select' ? options.filter((o) => o.name.trim()) : [], showOnCard });
+        onSave({
+          name: name.trim(),
+          type,
+          options: type === 'select' ? options.filter((o) => o.name.trim()) : [],
+          showOnCard,
+          ...(type === 'select' ? { editable } : {}),
+        });
       }}
     >
       <label className="field-label" htmlFor="field-name">Nombre</label>
@@ -142,6 +148,10 @@ function FieldEditor({ initial, onSave, onCancel, onDelete }: {
               Añadir
             </button>
           </div>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={editable} onChange={(e) => setEditable(e.target.checked)} />
+            Editable (añadir opciones desde la tarjeta)
+          </label>
         </>
       )}
       <label className="checkbox-row">

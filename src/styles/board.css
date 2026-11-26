@@ -163,6 +163,10 @@
   cursor: grab;
 }
 
+.list--locked .list__header {
+  cursor: default;
+}
+
 .list.has-color .list__header {
   margin-bottom: 6px;
   padding-bottom: 8px;

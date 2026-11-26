@@ -247,4 +247,104 @@ describe('store', () => {
     items = S.getData().cards[card].checklists[0].items;
     expect(items.map((i) => i.text)).toEqual(['three', 'one', 'two']);
   });
+
+  it('locks board columns against adding, moving, copying, archiving and deleting lists', () => {
+    const one = board();
+    const two = board();
+    const card = S.createCard(one.todo, 'Sigue editable');
+    S.archiveList(one.done);
+    S.updateBoard(one.boardId, { listsLocked: true });
+
+    expect(S.createList(one.boardId, 'Extra')).toBe('');
+    expect(S.getData().boards[one.boardId].listIds).toEqual([one.todo, one.doing]);
+
+    S.moveList(one.boardId, 0, 1);
+    expect(S.getData().boards[one.boardId].listIds).toEqual([one.todo, one.doing]);
+
+    expect(S.copyList(one.todo)).toBeNull();
+    S.archiveList(one.todo);
+    expect(S.getData().lists[one.todo].archived).toBe(false);
+
+    S.deleteList(one.todo);
+    expect(S.getData().lists[one.todo]).toBeDefined();
+
+    S.moveListToBoard(one.todo, two.boardId);
+    expect(S.getData().lists[one.todo].boardId).toBe(one.boardId);
+    S.moveListToBoard(two.todo, one.boardId);
+    expect(S.getData().lists[two.todo].boardId).toBe(two.boardId);
+
+    // Restoring archived lists is blocked while locked, but deleting an already archived list still works.
+    S.restoreList(one.done);
+    expect(S.getData().lists[one.done].archived).toBe(true);
+    S.deleteList(one.done);
+    expect(S.getData().lists[one.done]).toBeUndefined();
+
+    // Moving and creating cards still work while columns are locked.
+    S.moveCard(card, one.doing, 0);
+    expect(S.getData().cards[card].listId).toBe(one.doing);
+    const extraCard = S.createCard(one.todo, 'Nueva');
+    expect(S.getData().lists[one.todo].cardIds).toEqual([extraCard]);
+
+    // Duplicating preserves the lock state; unlocking restores column operations.
+    const dupId = S.duplicateBoard(one.boardId)!;
+    expect(S.getData().boards[dupId].listsLocked).toBe(true);
+
+    S.updateBoard(one.boardId, { listsLocked: false });
+    const added = S.createList(one.boardId, 'Desbloqueada');
+    expect(added).not.toBe('');
+    expect(S.getData().boards[one.boardId].listIds).toContain(added);
+  });
+
+  it('adds options inline to editable select fields and respects editable=false', () => {
+    const { boardId, todo } = board();
+    const projectId = S.createField(boardId, {
+      name: 'Proyecto',
+      type: 'select',
+      showOnCard: true,
+      editable: true,
+      options: [{ id: 'p1', name: 'MCodex', color: 'blue' }],
+    });
+    const fixedId = S.createField(boardId, {
+      name: 'Estado',
+      type: 'select',
+      showOnCard: true,
+      editable: false,
+      options: [{ id: 's1', name: 'Abierto', color: 'green' }],
+    });
+    const cardA = S.createCard(todo, 'A');
+    const cardB = S.createCard(todo, 'B');
+
+    const createdOpt = S.addFieldOption(boardId, projectId, '  eEtiquetas  ', 'orange', cardA);
+    expect(createdOpt).toBeTruthy();
+    const project = S.getData().boards[boardId].fields.find((f) => f.id === projectId)!;
+    expect(project.options).toHaveLength(2);
+    expect(project.options[1]).toMatchObject({ id: createdOpt, name: 'eEtiquetas', color: 'orange' });
+    expect(S.getData().cards[cardA].fields[projectId]).toBe(createdOpt);
+
+    // One undo reverts both the new option and the card assignment.
+    S.undo();
+    expect(S.getData().boards[boardId].fields.find((f) => f.id === projectId)!.options).toHaveLength(1);
+    expect(S.getData().cards[cardA].fields[projectId]).toBeUndefined();
+    S.redo();
+
+    // Case-insensitive match reuses the existing option without creating duplicates.
+    const reused = S.addFieldOption(boardId, projectId, 'EETIQUETAS', 'red', cardB);
+    expect(reused).toBe(createdOpt);
+    expect(S.getData().boards[boardId].fields.find((f) => f.id === projectId)!.options).toHaveLength(2);
+    expect(S.getData().cards[cardB].fields[projectId]).toBe(createdOpt);
+
+    // Explicit null color and blank names.
+    const noColor = S.addFieldOption(boardId, projectId, 'Sin color', null);
+    expect(S.getData().boards[boardId].fields.find((f) => f.id === projectId)!.options.find((o) => o.id === noColor)?.color).toBeNull();
+    expect(S.addFieldOption(boardId, projectId, '   ')).toBeNull();
+
+    // Non-editable select field refuses inline creation.
+    expect(S.addFieldOption(boardId, fixedId, 'Cerrado', 'red', cardA)).toBeNull();
+    expect(S.getData().boards[boardId].fields.find((f) => f.id === fixedId)!.options).toHaveLength(1);
+    expect(S.getData().cards[cardA].fields[fixedId]).toBeUndefined();
+
+    // Changing type away from select cleans up the editable property.
+    S.updateField(boardId, projectId, { type: 'text', options: [] });
+    expect('editable' in S.getData().boards[boardId].fields.find((f) => f.id === projectId)!).toBe(false);
+  });
 });
